@@ -8,6 +8,6 @@ test_lecturer_test_case_decision_parameters (__main__.TestMidpointEllipse.test_l
 test_lecturer_test_case_exact_points (__main__.TestMidpointEllipse.test_lecturer_test_case_exact_points) ... ok
 
 ----------------------------------------------------------------------
-Ran 8 tests in 0.022s
+Ran 8 tests in 0.019s
 
 OK
