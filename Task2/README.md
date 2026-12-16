@@ -123,11 +123,16 @@ python -m unittest discover -s Task4/tests -v
 
 ## Demonstrations
 
-Run:
+### Generate all Task 2 output images
+
+From the repository root, run:
 
 ```bash
-python Task2/demo.py
+python -m Task2.demo
 ```
+
+This creates every generated PNG in `Task2/outputs/`. The output images are
+generated files and are intentionally excluded from Git.
 
 ## Test results
 

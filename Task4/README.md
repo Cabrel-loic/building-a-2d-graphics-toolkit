@@ -1,33 +1,41 @@
-# Task 4A — 2D transformation matrices
+# Task 4 — Transformations and a hierarchical solar system
 
-Mathematical foundation for COME5101 geometric transformations. Every public operation builds or applies a 3 × 3 homogeneous matrix. The module does not draw pixels, does not open a canvas, and does not implement the solar-system animation or the ellipse algorithm.
+Task 4 of COME5101 is the transformation half of the 2D graphics toolkit. It has two parts that share one matrix convention.
 
-Task 2 can import it to rotate plotted ellipse points. The rest of Task 4 can import it for hierarchical motion. Both callers share one convention.
+Task 4A is the 3 × 3 homogeneous matrix library in `transformations.py`, including reflection about an arbitrary line. It does not draw pixels.
 
-## File structure
+The solar-system animation builds on that library. A sun stays at the centre, a planet orbits the sun, and a moon orbits the planet. The moon’s position is the planet matrix times the moon’s own orbit. It is not a second circle drawn around the sun. Bodies are filled and outlined with the group’s Task 2 routines on the Task 1 canvas.
 
-```text
-Task4/
-├── __init__.py
-├── transformations.py
-├── README.md
-└── tests/
-    ├── __init__.py
-    └── test_transformations.py
-```
+## Requirements
 
-There are no third-party dependencies. Matrix arithmetic is ordinary Python so the group can explain every multiplication.
+1. **Matrix library.** Translation, rotation, scaling, shearing, multiplication, the inverse of a composite obtained by reversing the individual inverses, and application of a matrix to points.
+2. **Reflection about `y = mx + c`.** `reflect_about_line(m, c)` must build `T(0, c) · R(θ) · Ref_x · R(−θ) · T(0, −c)` with `tan θ = m`.
+3. **Solar-system animation.** At least 36 frames. The sun is fixed. The planet revolves about the sun. The moon revolves about the planet by inheriting the planet’s matrix. The bodies are drawn with the group’s ellipse and filling algorithms.
 
-## Convention
+## Matrix library
 
-This convention is used by every function in `transformations.py`.
+`transformations.py` supplies:
 
-* A point is a **column** vector. Cartesian `(x, y)` becomes homogeneous `(x, y, 1)`.
-* A transform is applied by matrix multiplication on the left: `P_new = M * P`.
-* X increases to the right. Y increases upwards. That matches the Task 1 canvas, which converts mathematical y to image rows. This module never performs that conversion.
-* A positive angle is counterclockwise from the positive x-axis. The point `(1, 0)` goes towards `(0, 1)`.
-* Sines and cosines use radians. `rotation_matrix(angle)` treats `angle` as radians. `rotation_matrix(angle, degrees=True)` converts degrees with `radians = degrees * pi / 180` and then uses the same matrix.
-* Products apply from **right to left**. In `A * B * C`, the point meets `C` first, then `B`, then `A`.
+| Function | Role |
+|---|---|
+| `translation_matrix(tx, ty)` | `T(tx, ty)` |
+| `rotation_matrix(angle, degrees=False)` | `R(θ)`, counterclockwise |
+| `scaling_matrix(sx, sy)` | `S(sx, sy)` |
+| `shearing_matrix(shx, shy)` | `H(shx, shy)` |
+| `identity_matrix()` | leaves a point where it is |
+| `reflection_x_matrix()` | `Ref_x`, `(x, y)` becomes `(x, −y)` |
+| `reflection_y_matrix()` | `Ref_y`, `(x, y)` becomes `(−x, y)` |
+| `matrix_multiply(A, B)` | the product `A * B` |
+| `matrix_inverse(M)` | inverse of one invertible 3 × 3 matrix |
+| `inverse_composite_transform(matrices)` | inverse of a product, factors reversed |
+| `apply_transform(matrix, point)` | one Cartesian point |
+| `apply_transform_to_points(matrix, points)` | the same matrix on each point, in order |
+| `reflect_about_line(m, c)` | reflection in `y = mx + c` |
+| `reflect_about_vertical_line(k)` | reflection in the vertical line `x = k` |
+
+## Homogeneous coordinates
+
+A point is a **column** vector. Cartesian `(x, y)` becomes homogeneous `(x, y, 1)`.
 
 ```text
 P = [[x],
@@ -37,7 +45,13 @@ P = [[x],
 P_new = M * P
 ```
 
-The identity matrix leaves a point unchanged:
+* X increases to the right.
+* Y increases upwards. The Task 1 canvas converts that y to an image row. The matrix module never does that conversion.
+* A positive angle is counterclockwise from the positive x-axis. `(1, 0)` moves towards `(0, 1)`.
+* `rotation_matrix(angle)` reads radians. `rotation_matrix(angle, degrees=True)` converts with `radians = degrees * π / 180` and then uses the same matrix.
+* Results of `apply_transform` stay floating-point. They are not rounded inside the matrix module.
+
+The identity is
 
 ```text
 I = [[1, 0, 0],
@@ -45,9 +59,7 @@ I = [[1, 0, 0],
      [0, 0, 1]]
 ```
 
-## Translation
-
-`translation_matrix(tx, ty)` returns
+### Translation
 
 ```text
 T(tx, ty) = [[1, 0, tx],
@@ -55,31 +67,15 @@ T(tx, ty) = [[1, 0, tx],
              [0, 0, 1]]
 ```
 
-The new point is `(x + tx, y + ty)`. Positive, negative and zero offsets are all valid. Zero translation is the identity.
-
-## Rotation
-
-`rotation_matrix(angle, degrees=False)` returns a counterclockwise rotation about the origin:
+### Rotation
 
 ```text
-R(theta) = [[cos(theta), -sin(theta), 0],
-            [sin(theta),  cos(theta), 0],
-            [0,            0,          1]]
+R(θ) = [[cos θ, −sin θ, 0],
+        [sin θ,  cos θ, 0],
+        [0,       0,     1]]
 ```
 
-`rotation_matrix(90, degrees=True)` is a quarter turn counterclockwise. `rotation_matrix(-90, degrees=True)` is the opposite turn. `0°`, `180°`, `270°` and `360°` are covered by the tests. Trigonometric entries are floating-point values. `cos(90°)` is about `6.12e-17`, not a stored zero. Comparisons use a tolerance.
-
-To rotate ellipse points about a centre `(cx, cy)`, as Task 2 needs, build the product so the point is moved to the origin, rotated, then moved back:
-
-```text
-M = T(cx, cy) * R(theta) * T(-cx, -cy)
-```
-
-The rightmost matrix runs first.
-
-## Scaling
-
-`scaling_matrix(sx, sy)` returns
+### Scaling
 
 ```text
 S(sx, sy) = [[sx, 0,  0],
@@ -87,15 +83,9 @@ S(sx, sy) = [[sx, 0,  0],
              [0,  0,  1]]
 ```
 
-* `sx == sy` is uniform scaling. `sx != sy` is non-uniform scaling.
-* A factor with absolute value greater than 1 enlarges that axis.
-* A factor strictly between 0 and 1 reduces that axis.
-* A negative factor reflects that axis while scaling it. `scaling_matrix(-1, 1)` reflects across the y-axis.
-* A zero factor is allowed as a forward transform. It flattens that axis. The determinant is `sx * sy`, so the matrix has no inverse. `matrix_inverse` raises `ValueError`.
+A negative factor reflects that axis while scaling it. A zero factor is a valid forward transform and makes the matrix singular, so `matrix_inverse` rejects it. The determinant is `sx * sy`.
 
-## Shearing
-
-`shearing_matrix(shx, shy)` returns
+### Shearing
 
 ```text
 H(shx, shy) = [[1,   shx, 0],
@@ -103,28 +93,26 @@ H(shx, shy) = [[1,   shx, 0],
                [0,   0,   1]]
 ```
 
-`shx` is the horizontal shear. The new x is `x + shx * y`. Positive `shx` moves points above the x-axis to the right and points below the x-axis to the left.
+The new x is `x + shx * y`. The new y is `y + shy * x`. The determinant is `1 − shx * shy`. The matrix has no inverse when that value is zero.
 
-`shy` is the vertical shear. The new y is `y + shy * x`. Positive `shy` moves points to the right of the y-axis upwards and points to the left of the y-axis downwards.
+## Transformation multiplication order
 
-Either factor may be zero. Both zero gives the identity. The determinant is `1 - shx * shy`. When that value is zero, for example `shx = 2` and `shy = 0.5`, the matrix has no inverse.
+`matrix_multiply(A, B)` returns `A * B`. For a column point, `(A * B) * P` applies **B first** and **A second**.
 
-## Matrix multiplication
+The first motion in time is the rightmost factor. Three motions A, then B, then C are the matrix
 
-`matrix_multiply(A, B)` returns a new matrix equal to `A * B`. `A` and `B` are not modified.
+```text
+M = C * B * A
+```
 
-The matrices must be rectangular, and the column count of `A` must equal the row count of `B`. Two 3 × 3 transforms multiply to a 3 × 3 matrix. A 3 × 3 matrix can also multiply a 3 × 1 column.
+Starting from `(1, 0)`:
 
-For a column point, `(A * B) * P` applies `B` first and `A` second. That order is the one the rest of the toolkit must keep. Swapping the factors moves the point somewhere else.
-
-Example, starting from `(1, 0)`:
-
-| Product | What happens first | Result |
+| Product | First motion | Result |
 |---|---|---|
 | `R(90°) * T(1, 0)` | translate to `(2, 0)` | `(0, 2)` |
 | `T(1, 0) * R(90°)` | rotate to `(0, 1)` | `(1, 1)` |
 
-Pseudocode:
+The planet and moon matrices in `solar_system.py` follow this same rule. Swapping a factor changes the path.
 
 ```text
 function matrix_multiply(A, B):
@@ -138,189 +126,305 @@ function matrix_multiply(A, B):
     return product
 ```
 
-## Composite transformations
-
-A composite is a product of the basic matrices, written so the first motion sits on the right. Three motions `A`, then `B`, then `C` in that time order are the matrix
-
-```text
-M = C * B * A
-```
-
-`inverse_composite_transform([C, B, A])` inverts that same product. The list is stored in left-to-right matrix order, which is the reverse of the time order.
-
-The three-factor test builds `S(2, 2) * R(90°) * T(1, 0)` and checks that `(1, 0)` becomes `(0, 4)`: translate to `(2, 0)`, rotate to `(0, 2)`, then scale to `(0, 4)`.
-
 ## Matrix inversion
 
-`matrix_inverse(M)` returns the inverse of one invertible 3 × 3 matrix. The input is not modified.
-
-The implementation uses the determinant and the adjugate. The adjugate is the transpose of the cofactor matrix. A determinant within `1e-12` of zero is rejected with `ValueError`. The function does not return a substitute matrix.
-
-Useful closed forms, which the general routine reproduces within floating-point error:
+`matrix_inverse(M)` returns `(1 / det) * adjugate(M)`. The adjugate is the transpose of the cofactor matrix. A determinant within `1e-12` of zero raises `ValueError`. The function does not invent a substitute matrix.
 
 | Matrix | Inverse |
 |---|---|
-| `T(tx, ty)` | `T(-tx, -ty)` |
-| `R(theta)` | `R(-theta)` |
+| `T(tx, ty)` | `T(−tx, −ty)` |
+| `R(θ)` | `R(−θ)` |
 | `S(sx, sy)` with both factors nonzero | `S(1/sx, 1/sy)` |
-| `H(shx, shy)` with `det = 1 - shx*shy != 0` | `[[1, -shx, 0], [-shy, 1, 0], [0, 0, det]] / det` |
+| `H(shx, shy)` with `det = 1 − shx·shy ≠ 0` | `[[1, −shx, 0], [−shy, 1, 0], [0, 0, det]] / det` |
 
-`M * M^{-1}` and `M^{-1} * M` both equal the identity for every invertible sample in the tests. A zero scale, a shear with `shx * shy = 1`, and any other singular 3 × 3 matrix raise `ValueError`.
+`inverse_composite_transform([A, B, C])` is the inverse of `M = A * B * C`. The inverse reverses the factors:
 
-The general division can produce `-0.0` in an entry whose exact value is zero. In Python `-0.0 == 0.0`. Callers that print an inverse of a translation may see those signed zeros.
+```text
+M⁻¹ = C⁻¹ * B⁻¹ * A⁻¹
+```
 
-Pseudocode:
+Inverting each factor and multiplying in the original order is a different matrix. The tests check both the reversed product and a point that travels forward and back.
 
 ```text
 function matrix_inverse(M):
     copy M and require a 3 x 3 numeric matrix
-    det = a(ei - fh) - b(di - fg) + c(dh - eg)
+    det = a(ei − fh) − b(di − fg) + c(dh − eg)
     if abs(det) <= 1e-12:
         raise "singular, no inverse"
-    build the 3 x 3 cofactor matrix
-        cofactor(r, c) = (-1)^(r+c) * determinant of the 2 x 2 minor
+    build the cofactor matrix
     adjugate = transpose of the cofactor matrix
     return adjugate / det as a new matrix
-```
 
-## Inverse of a composite transformation
-
-`inverse_composite_transform(matrices)` takes the factors in the order they are written in the product. For
-
-```text
-M = A * B * C
-```
-
-pass `[A, B, C]`. The inverse is
-
-```text
-M^{-1} = C^{-1} * B^{-1} * A^{-1}
-```
-
-The code reverses the list and inverts each factor. It does not invert the factors and then multiply them in the original order. Those two matrices differ, and the tests check both the reversed product and a point that travels forward and back.
-
-A singular factor raises `ValueError` and names that factor's index. An empty list is rejected.
-
-Pseudocode:
-
-```text
 function inverse_composite_transform(matrices):
     if matrices is empty:
         raise an error
-    copy each entry and require each one to be 3 x 3
     result = I
     for each matrix from the last factor back to the first:
         result = result * inverse(matrix)
     return result
 ```
 
-## Applying a matrix to a point
+`apply_transform` appends the homogeneous 1, multiplies, and divides by `w`. If `w` is within `1e-12` of zero, the result is not a Cartesian point and the function raises `ValueError`.
 
-`apply_transform(matrix, point)` accepts a Cartesian pair such as `(2, 4)`, appends the homogeneous 1, multiplies, and divides by `w`. The example
+## Arbitrary-line reflection
 
-```python
-apply_transform([[1, 0, 5], [0, 1, 3], [0, 0, 1]], (2, 4))
-```
+`reflect_about_line(m, c)` reflects in the line `y = mx + c`.
 
-returns `(7.0, 7.0)`. Results stay floating-point. They are not rounded to integers.
-
-`apply_transform_to_points(matrix, points)` does the same for a sequence of points and returns a new list in the same order. Task 2 can pass every ellipse pixel through one rotation this way. The input sequence is not modified.
-
-If `w` is within `1e-12` of zero, the result is not a Cartesian point and the function raises `ValueError`.
-
-Pseudocode:
+Let `θ = atan(m)`. The lecturer’s product is
 
 ```text
-function apply_transform(M, point):
-    require M to be 3 x 3
-    require point to be (x, y)
-    column = [[x], [y], [1]]
-    transformed = M * column
-    w = transformed[2][0]
-    if abs(w) <= 1e-12:
-        raise an error
-    return (transformed[0][0] / w, transformed[1][0] / w)
-
-function apply_transform_to_points(M, points):
-    return a new list of apply_transform(M, point) for each point, in order
+M = T(0, c) * R(θ) * Ref_x * R(−θ) * T(0, −c)
 ```
 
-## Reflection about an arbitrary line
+`Ref_x` is `reflection_x_matrix()`. A column vector meets the factors from right to left:
 
-`reflect_about_line(m, c)` reflects about the line `y = m*x + c`.
-
-Let `theta = atan(m)`. The lecturer's product is
-
-```text
-M = T(0, c) * R(theta) * Ref_x * R(-theta) * T(0, -c)
-```
-
-`Ref_x` is `reflection_x_matrix()`:
-
-```text
-Ref_x = [[1,  0, 0],
-         [0, -1, 0],
-         [0,  0, 1]]
-```
-
-The five factors are multiplied in that written order, so a column vector experiences them from right to left:
-
-1. Translate by `(0, -c)` so the intercept sits on the origin.
-2. Rotate by `-theta` so the line lies on the x-axis.
+1. Translate by `(0, −c)` so the line passes through the origin.
+2. Rotate by `−θ` so the line lies on the x-axis.
 3. Reflect across the x-axis.
-4. Rotate by `+theta` to restore the line's angle.
+4. Rotate by `+θ` to restore the line.
 5. Translate by `(0, c)` to restore the intercept.
 
-The function returns that 3 × 3 product. It does not store the lecturer's sample matrix as a constant.
+The function multiplies those factors. It does not store the sample matrix as a constant. Applying the result twice restores the original point, apart from floating-point error.
 
-`m` must be finite. A vertical line has no finite slope, so it cannot be written as `y = m*x + c`. `reflect_about_line(math.inf, c)` raises `ValueError` instead of building a wrong matrix. A very large finite slope is still accepted, and it becomes less accurate as `atan` flattens towards a right angle.
-
-Vertical lines use a separate composite. `reflect_about_vertical_line(k)` reflects about `x = k`:
-
-```text
-M = T(k, 0) * Ref_y * T(-k, 0)
-```
-
-`Ref_y` is `reflection_y_matrix()`, which sends `(x, y)` to `(-x, y)`. `reflect_about_vertical_line(0)` is reflection about the y-axis. The image of `(x, y)` in the line `x = k` is `(2*k - x, y)`.
-
-Horizontal lines, including the x-axis, do have a slope. `reflect_about_line(0, c)` reflects about `y = c`, and `reflect_about_line(0, 0)` equals `Ref_x`.
-
-Applying a reflection matrix twice returns the original point, apart from floating-point error.
-
-Pseudocode:
+A vertical line has no finite slope. `reflect_about_line` rejects it. `reflect_about_vertical_line(k)` reflects in `x = k` with `T(k, 0) * Ref_y * T(−k, 0)`.
 
 ```text
 function reflect_about_line(m, c):
     if m is not a finite number:
         raise an error and point the caller to reflect_about_vertical_line
-    theta = atan(m)                  # radians
-    product = T(0, -c)
-    product = R(-theta) * product
+    theta = atan(m)
+    product = T(0, −c)
+    product = R(−theta) * product
     product = Ref_x * product
     product = R(theta) * product
     product = T(0, c) * product
     return product
 ```
 
-## Lecturer's reflection test
+## Reflection test case
 
 Reflect `(4, 1)` about `y = x + 1`, which is `m = 1` and `c = 1`.
 
-The composite above produces this matrix. The largest absolute difference from the exact matrix below, on the machine used for the tests, was about `2.22e-16`.
+```python
+M = reflect_about_line(1, 1)
+```
+
+The composite agrees with
 
 ```text
-[[0, 1, -1],
+[[0, 1, −1],
  [1, 0,  1],
  [0, 0,  1]]
 ```
 
-`apply_transform` of that matrix on `(4, 1)` returns a point within `1e-15` of `(0, 5)`. Applying the same matrix again returns a point within `1e-15` of `(4, 1)`.
+`apply_transform(M, (4, 1))` is `(0, 5)`. Applying `M` again returns `(4, 1)`.
 
-The unit test rebuilds `T(0, 1) * R(atan(1)) * Ref_x * R(-atan(1)) * T(0, -1)` with the public functions and compares it with `reflect_about_line(1, 1)`. It also checks the same reflection against an independent line formula, `a*x + b*y + d = 0`, so the expected point is not only a copy of the matrix code.
+`test_lecturer_composite_matrix`, `test_lecturer_point` and `test_reflecting_the_lecturer_point_again` cover this case. They passed again with the rest of the Task 4 suite. The matrix implementation was not modified.
 
-## Installation and testing
+## Hierarchical transformation
 
-Python 3.8 or newer is enough. No packages need to be installed for this task.
+Each body has a local origin at `(0, 0)`. Its world position is that origin after its matrix is applied:
+
+```text
+world = apply_transform(M, (0, 0))
+```
+
+The sun has no motion matrix. It is drawn at the configured centre `(cx, cy)`, which defaults to `(0, 0)`.
+
+The planet’s matrix takes a point from the planet’s local frame into the world. The moon’s local frame sits on the planet, not on the sun. The moon matrix is therefore the planet matrix with the moon’s own orbit multiplied on the right. The right-hand factors run first, while the moon is still beside the planet. The planet matrix then carries that whole local orbit around the sun.
+
+That is why the moon matrix is `M_planet` times the moon factors, and not a translation measured from the sun. Adding a sun-centred planet offset to a sun-centred moon offset leaves the moon’s offset unrotated when the planet moves. At a planet angle of 90° and a moon angle of 0° those two calculations disagree: the hierarchy places the moon further along positive y, while the unrotated sum places it off to the side. `test_moon_is_not_placed_independently_of_the_planet` checks that difference.
+
+A circle is unchanged by rotation about its own centre, so once the hierarchical matrix has located a body’s centre it is enough to draw a circle there. The drawing step does not replace the matrix step.
+
+## Planet transformation
+
+```text
+M_planet = T(cx, cy) * R(planet_angle) * T(planet_orbit_radius, 0)
+```
+
+`planet_transform` builds that product with `translation_matrix`, `rotation_matrix` and `matrix_multiply`.
+
+On the local origin the motions are:
+
+1. `T(planet_orbit_radius, 0)` moves `(0, 0)` to `(orbit, 0)`.
+2. `R(planet_angle)` swings that point about the origin.
+3. `T(cx, cy)` places the orbit on the sun.
+
+So the planet is at
+
+```text
+(cx + orbit * cos θ, cy + orbit * sin θ)
+```
+
+with θ the planet angle in radians. Measured from the sun, that is the positive x-axis at 0°, the positive y-axis at 90°, the negative x-axis at 180°, and the negative y-axis at 270°. The distance from the sun is the orbital radius at every angle.
+
+## Moon transformation
+
+```text
+M_moon = M_planet * R(moon_angle) * T(moon_orbit_radius, 0)
+```
+
+`moon_transform` multiplies in that order. `position_of_body` applies the matrix to `(0, 0)`.
+
+1. `T(moon_orbit_radius, 0)` puts the moon on the planet’s local positive x-axis, one moon-orbit away from the planet’s origin.
+2. `R(moon_angle)` rotates that offset around the planet.
+3. `M_planet` applies the planet’s revolution, so the moon moves with the planet.
+
+The distance from the moon to the planet stays equal to `moon_orbit_radius`. Changing either angle moves the moon. The code never adds a moon vector that was computed from the sun alone.
+
+Expanded by hand, with φ the moon angle, the world position is the planet rotation of the point `(planet_orbit + moon_orbit * cos φ, moon_orbit * sin φ)`, then translated by `(cx, cy)`. The tests compare `position_of_body` with that expansion. The expansion is only in the tests. The implementation uses the matrices.
+
+## Animation generation
+
+`SolarSystemConfig` holds the canvas size, the sun centre, the three radii, both orbital radii, both angular speeds in radians per frame, the frame count, and the colours.
+
+Defaults:
+
+| Setting | Value |
+|---|---|
+| Canvas | 480 × 480 |
+| Sun centre | `(0, 0)` |
+| Sun radius | 32 |
+| Planet orbital radius | 150 |
+| Planet radius | 16 |
+| Moon orbital radius | 40 |
+| Moon radius | 7 |
+| Frames | 36 |
+| Planet speed | `2π / 36` radians per frame (one revolution) |
+| Moon speed | `8π / 36` radians per frame (four revolutions) |
+| Background | `(8, 10, 28)` |
+| Sun | fill `(255, 196, 40)`, outline `(186, 78, 12)` |
+| Planet | fill `(64, 140, 220)`, outline `(18, 52, 120)` |
+| Moon | fill `(236, 236, 242)`, outline `(90, 90, 110)` |
+
+Frame 0 is `frame_001.png` and uses angle 0, so the planet starts on the positive x-axis and the moon starts further along that axis. Each later frame adds one step of each speed. Over 36 frames the planet’s angles are 0°, 10°, …, 350°. The moon’s step is 40°, so it laps the planet four times and the two motions are easy to tell apart. Equal speeds are rejected.
+
+The canvas origin is the centre of the image (`width // 2`, `height // 2`). Mathematical y still increases upwards, through the Task 1 conversion. The default sun at `(0, 0)` is the centre pixel of that grid.
+
+`generate_animation(total_frames=36)` writes the frames. Passing a new frame count rescales the stored speeds so the same number of revolutions is kept.
+
+### Pseudocode
+
+```text
+function generate_animation(config):
+    for frame_index from 0 to total_frames - 1:
+        canvas = new Task 1 canvas
+            width, height, background
+            mathematical origin at the canvas centre
+
+        planet_angle = planet_angular_speed * frame_index
+        moon_angle = moon_angular_speed * frame_index
+
+        M_planet = T(cx, cy) * R(planet_angle) * T(planet_orbit_radius, 0)
+        M_moon = M_planet * R(moon_angle) * T(moon_orbit_radius, 0)
+
+        sun = (cx, cy)
+        planet = apply_transform(M_planet, (0, 0))
+        moon = apply_transform(M_moon, (0, 0))
+
+        draw the planet orbit with midpoint_ellipse centred on the sun
+        draw the moon orbit with midpoint_ellipse centred on the planet
+        fill_circle and midpoint_ellipse for the sun at sun
+        fill_circle and midpoint_ellipse for the planet at planet
+        fill_circle and midpoint_ellipse for the moon at moon
+
+        save frame_(frame_index + 1) as a PNG
+
+    pack the saved PNG files into solar_system.gif
+```
+
+## Frame-generation procedure
+
+`animation.generate_animation` does the following.
+
+1. Resolve the config. The default is `SolarSystemConfig` with 36 frames.
+2. Create `Task4/outputs/solar_system/` and remove any previous `frame_*.png` files there.
+3. For each frame index, create a canvas, call `render_frame`, and save `frame_001.png`, `frame_002.png`, and so on.
+4. If a GIF was requested, open those PNG files and write `Task4/outputs/solar_system/solar_system.gif`. The same file is also copied to `Task4/outputs/solar_system.gif`. Pillow only packages the finished frames. It does not draw the bodies.
+
+`render_frame` rounds each centre to the nearest integer, with ties away from zero, then calls Task 2. `fill_circle` paints the disk. `midpoint_ellipse` with equal radii traces the boundary afterwards, so the outline remains visible. The planet’s orbital path is a midpoint ellipse centred on the sun. The moon’s orbital path is a midpoint ellipse centred on the current planet, so the small circle travels with the planet.
+
+A rotation plus a translation maps a circle to a circle of the same radius. Drawing at the transformed centre is the image of the local circle, up to the integer rounding Task 2 requires.
+
+## Dependencies on Task 1 and Task 2
+
+Task 1, `Task1/shared_canvas.py`:
+
+* `Canvas(width, height, background, origin_x, origin_y)` stores an RGB image.
+* Mathematical y increases upwards. `set_pixel(x, y, colour)` converts to an image pixel and returns false when the point is outside the canvas.
+* `get_pixel`, `clear_canvas`, `save_canvas` and `image_coordinates` are the rest of the surface used here.
+* Pillow creates the image buffer, writes single pixels, and saves the file. The canvas does not use a shape primitive, and neither does Task 4.
+
+Task 2 is present and is called directly:
+
+* `Task2.atom.fill_circle(canvas, cx, cy, radius, colour)` fills a disk with the integer circle equation and `set_pixel`.
+* `Task2.ellipse.midpoint_ellipse(canvas, xc, yc, rx, ry, colour)` draws the midpoint ellipse. Circles and both orbits use `rx = ry`.
+
+`renderer.py` imports those two functions and `Canvas`. It does not reimplement either algorithm. `solar_system.py` imports only the Task 4A matrix functions. Task 1 and Task 2 were not modified.
+
+No celestial body is drawn with `ImageDraw`, OpenCV, Matplotlib, or a Pillow ellipse, circle, or transform. The only Pillow call outside the shared canvas is the GIF writer, and it opens the PNG frames that the canvas already saved.
+
+## File structure
+
+```text
+Task4/
+├── __init__.py                 matrix exports only; does not load the canvas
+├── transformations.py          Task 4A matrix library (unchanged)
+├── solar_system.py             config and hierarchical matrices
+├── renderer.py                 Task 1 canvas + Task 2 fill and ellipse
+├── animation.py                frame files and GIF packaging
+├── demo.py                     one-command generation
+├── README.md
+├── tests/
+│   ├── __init__.py
+│   ├── test_transformations.py original 59 matrix tests
+│   ├── test_solar_system.py    planet, moon and hierarchy
+│   └── test_animation.py       pixels, files and integration
+└── outputs/
+    ├── solar_system.gif
+    └── solar_system/
+        ├── frame_001.png
+        ├── ...
+        ├── frame_036.png
+        └── solar_system.gif
+```
+
+## Installation and execution
+
+Python 3.8 or newer is enough. The matrix tests need no third-party packages. Frame generation needs Pillow, already listed for the shared canvas:
+
+```bash
+pip install -r Task1/requirements.txt
+```
+
+From the repository root:
+
+```bash
+python -m Task4.demo
+```
+
+### Generate all Task 4 output images and animation
+
+This one command is the simplest way to get all Task 4 outputs:
+
+```bash
+python -m Task4.demo
+```
+
+Run it from the repository root. It writes 36 PNG frames and both GIF paths.
+The demo does not open a viewer window. All generated files are saved under
+`Task4/outputs/` and are intentionally excluded from Git.
+
+```python
+from Task4.animation import generate_animation
+
+generate_animation(total_frames=36)
+```
+
+A different solar system is a `SolarSystemConfig` passed to `generate_animation`. Radii are positive integers because Task 2 requires integer centres and radii. The planet orbit must clear the sun, the moon orbit must clear the planet, the speeds must differ, and every body must remain inside the canvas.
+
+## Automated test commands
 
 From the repository root:
 
@@ -328,113 +432,52 @@ From the repository root:
 python -m unittest discover -s Task4/tests -v
 ```
 
-`python Task4/tests/test_transformations.py` also works. The tests add the repository root to the import path so `Task4.transformations` can be imported either way.
+`python Task4/tests/test_transformations.py` still runs the matrix tests on their own. The tests add the repository root to the import path.
 
-The tests use `assertAlmostEqual` (9 decimal places, and 12 for the one-degree rotation check) wherever a sine or cosine is involved.
+The new tests check coordinates, not only that the functions return. They include:
 
-## Usage
+* Planet on the positive x-axis at 0°, positive y at 90°, negative x at 180°, and negative y at 270°, at a constant distance from the sun.
+* Moon at a constant distance from the planet, moving when either angle changes, and disagreeing with a sun-centred or unrotated placement.
+* `M_moon` equal to `M_planet * R(moon_angle) * T(moon_orbit_radius, 0)`, checked against hand-expanded coordinates.
+* 36 PNG files, matching dimensions, a stationary sun pixel, a moving planet pixel, a moving moon pixel, and a GIF that opens with 36 frames.
+* The renderer’s `Canvas`, `fill_circle` and `midpoint_ellipse` are the Task 1 and Task 2 functions.
+* Task 4 does not define a second ellipse, fill, or matrix routine, and the implementation files do not mention `ImageDraw`, OpenCV or Matplotlib.
 
-Import from the repository root.
+## Test results
 
-```python
-from Task4.transformations import (
-    identity_matrix,
-    translation_matrix,
-    rotation_matrix,
-    scaling_matrix,
-    shearing_matrix,
-    reflection_x_matrix,
-    reflection_y_matrix,
-    matrix_multiply,
-    matrix_inverse,
-    inverse_composite_transform,
-    apply_transform,
-    apply_transform_to_points,
-    reflect_about_line,
-    reflect_about_vertical_line,
-)
+Command:
+
+```bash
+python -m unittest discover -s Task4/tests -v
 ```
 
-```python
-identity_matrix()
-# [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+Result on this machine:
 
-apply_transform(translation_matrix(5, 3), (2, 4))
-# (7.0, 7.0)
+```text
+Ran 86 tests in 1.687s
 
-apply_transform(rotation_matrix(90, degrees=True), (1, 0))
-# about (0.0, 1.0); the x entry is about 6.12e-17
-
-apply_transform(rotation_matrix(math.pi / 2), (1, 0))
-# same quarter turn, with the angle supplied in radians
-
-apply_transform(scaling_matrix(2, 0.5), (3, 4))
-# (6.0, 2.0)
-
-apply_transform(shearing_matrix(1, 0), (2, 3))
-# (5.0, 3.0) because x' = 2 + 1 * 3
-
-reflection_x_matrix()
-# [[1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]]
-
-reflection_y_matrix()
-# [[-1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
-
-matrix_multiply(rotation_matrix(90, degrees=True), translation_matrix(1, 0))
-# translate first, then rotate
-
-matrix_inverse(translation_matrix(5, 3))
-# agrees with translation_matrix(-5, -3)
-
-factors = [translation_matrix(2, 0), rotation_matrix(90, degrees=True)]
-forward = matrix_multiply(factors[0], factors[1])
-back = inverse_composite_transform(factors)
-apply_transform(back, apply_transform(forward, (1, 0)))
-# (1, 0) rotates to (0, 1), then translates to (2, 1), then returns to (1, 0)
-
-apply_transform_to_points(translation_matrix(1, 1), [(0, 0), (2, 3)])
-# [(1.0, 1.0), (3.0, 4.0)]
-
-apply_transform(reflect_about_line(1, 1), (4, 1))
-# (0.0, 5.0)
-
-apply_transform(reflect_about_vertical_line(0), (4, 1))
-# (-4.0, 1.0)
+OK
 ```
 
-`import math` is required only for the radians call in the snippet above.
+All 59 existing transformation tests passed, including `test_lecturer_composite_matrix`, `test_lecturer_point` and `test_reflecting_the_lecturer_point_again`. The 27 solar-system and animation tests passed as well. Nothing in Task 4A was edited to obtain that result.
 
-### Task 2 import
+## Generated output images
 
-Rotate the plotted points of an ellipse about the atom's centre. `points` is the list of Cartesian pixels already produced by the ellipse algorithm. This module does not generate those pixels.
+`python -m Task4.demo` wrote:
 
-```python
-from Task4.transformations import (
-    rotation_matrix,
-    matrix_multiply,
-    apply_transform_to_points,
-    translation_matrix,
-)
+* `Task4/outputs/solar_system/frame_001.png` through `frame_036.png` (36 files, each 480 × 480 RGB).
+* `Task4/outputs/solar_system/solar_system.gif` (36 frames).
+* `Task4/outputs/solar_system.gif` (the same animation).
 
-def rotate_about_centre(points, degrees, centre_x, centre_y):
-    matrix = matrix_multiply(
-        translation_matrix(centre_x, centre_y),
-        matrix_multiply(
-            rotation_matrix(degrees, degrees=True),
-            translation_matrix(-centre_x, -centre_y),
-        ),
-    )
-    return apply_transform_to_points(matrix, points)
-```
-
-For the atom, call that helper at `0`, `60` and `120` degrees about the same centre. The `0` degree call returns the original points, within floating-point error.
+Frame 1 places the planet on the right of the sun and the moon further right. Frame 10 is a quarter turn: the planet is above the sun and the moon is further above it. Frame 5, part way through the moon’s faster orbit, places the moon on the inner side of the planet rather than straight out along the radius. The sun occupies the same centre pixel in every frame.
 
 ## Limitations
 
-* `reflect_about_line` only accepts a finite slope. Vertical lines go through `reflect_about_vertical_line(k)`.
-* Angles passed to `rotation_matrix` are radians unless `degrees=True`.
-* A determinant within `1e-12` of zero is treated as singular.
-* A homogeneous `w` within `1e-12` of zero is rejected by `apply_transform`.
-* Steep finite slopes are numerically weaker than moderate slopes because `atan` changes very little near a vertical line.
-* The inverse is the general 3 × 3 cofactor inverse. It can display `-0.0` for an entry that is mathematically zero.
-* No drawing, no ellipse rasteriser, and no solar-system frames are included.
+* `reflect_about_line` accepts a finite slope only. Vertical lines use `reflect_about_vertical_line(k)`.
+* Angles passed to `rotation_matrix` are radians unless `degrees=True`. The solar-system speeds are stored in radians per frame.
+* A determinant or a homogeneous `w` within `1e-12` of zero is rejected by the matrix module.
+* Task 2 requires integer centres and radii. The renderer rounds matrix coordinates to the nearest pixel, with ties away from zero, so a drawn centre can be up to half a pixel from the exact transform.
+* The moon’s orbit circle is centred on that rounded planet pixel. For a rigid motion this is the correct circle, up to the same rounding.
+* Orbital paths are single-pixel midpoint ellipses, so the rings are not anti-aliased. That is the group’s ellipse algorithm.
+* The GIF is a viewing aid assembled from the PNG frames. The individual frames are the required output.
+* The matrix package entry point, `Task4/__init__.py`, still exports only the matrix functions, so importing them does not load the canvas.
