@@ -1,1 +1,1 @@
-"""Tests for the Task 4 homogeneous transformation module."""
+"""Tests for the Task 4 matrices and the solar-system animation."""
