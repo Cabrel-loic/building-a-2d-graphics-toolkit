@@ -35,12 +35,33 @@ Run the commands from this folder.
 
 ## Tests and demonstration
 
+### Generate all Task 1 output images
+
+From the repository root, run:
+
 ```bash
-python test_all.py
-python demo.py
+python Task1/demo.py
 ```
 
-`demo.py` saves the images and returns immediately. It does not open a window. Call `canvas.display_canvas()` when you want Pillow to show an image.
+This creates every generated PNG in `Task1/outputs/`:
+
+- `bresenham_demo.png`
+- `bresenham_lecturer.png`
+- `dashed_lines.png`
+- `dotted_lines.png`
+- `thick_lines.png`
+- `graph_paper.png`
+
+The command returns immediately and does not open a window. Output images are
+generated files and are intentionally excluded from Git.
+
+### Run the Task 1 tests
+
+From the repository root, run:
+
+```bash
+python Task1/test_all.py
+```
 
 ## Coordinate convention
 

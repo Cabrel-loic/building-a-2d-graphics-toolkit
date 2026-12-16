@@ -1,7 +1,9 @@
-"""Homogeneous 2D transformations for the graphics toolkit.
+"""Task 4 of the 2D graphics toolkit.
 
-The functions live in ``Task4.transformations``. This package calculates
-matrices and points. It does not draw pixels and it does not import the canvas.
+The matrix functions live in ``Task4.transformations`` and are re-exported
+here. The solar-system animation is in ``solar_system``, ``renderer``,
+``animation`` and ``demo``. Those modules are not imported here, so loading
+this package does not load the canvas.
 """
 
 from .transformations import (
