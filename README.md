@@ -9,9 +9,7 @@ Department of Computer Engineering
 | Course | COME5101 – Computer Graphics Systems |
 | Academic Year | 2026/2027 |
 | Level | 500 (Year 4) |
-| Instructor | Kunde N. Godfrey |
 | Group | Group 8 |
-| Group Size | 10 Members |
 | Total Marks | 30 Marks |
 
 ---
