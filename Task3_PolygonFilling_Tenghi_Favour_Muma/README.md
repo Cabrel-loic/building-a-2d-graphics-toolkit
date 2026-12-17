@@ -3,6 +3,7 @@
 **Course:** Computer Graphics (CG)  
 **Student:** Tenghi Favour Muma  
 **Matricule:** UBA23E0303  
+**Group:** Group 8  
 
 ## Contents
 
