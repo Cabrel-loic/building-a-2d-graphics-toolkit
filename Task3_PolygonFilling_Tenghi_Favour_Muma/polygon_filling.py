@@ -1,91 +1,108 @@
 """
 Task 3 — Polygon Filling
-Course: Computer Graphics (CG)
-Student: Tenghi Favour Muma (Matricule: UBA23E0303)
+=========================
 
-This module implements:
-  1. Scan-line polygon fill with edge table (ET) and active edge table (AET)
-  2. Solid fill pattern
-  3. Checkerboard fill pattern
-  4. Diagonal fill pattern
-  5. Non-recursive span-based seed fill (stack-based, flood fill)
-  6. Even–odd and non-zero winding fill rules
-  7. Five-pointed star test with all patterns
-  8. Output image generation (saved as PNG screenshots)
+This module implements a scan‑line polygon filler that works with the
+shared :class:`Canvas` class from Task 1.  The canvas uses
+mathematical coordinates where *y* increases upwards, as required by the
+assignment.
 
-Usage:
-    python3 polygon_filling.py
+Key features
+------------
+* **Scan‑line algorithm** with an Edge Table (ET) and an Active Edge Table (AET).
+* Support for both the *even‑odd* and the *non‑zero winding* fill rules.
+* Three fill patterns – solid, checkerboard and diagonal – that are applied
+  during the scan‑line pass.
+* A non‑recursive, stack‑based seed‑fill routine that can be used for
+  arbitrary shapes.
+* The polygon outline is drawn with the Bresenham line algorithm from
+  Task 1, ensuring that all drawing is done via :py:meth:`Canvas.set_pixel`.
+
+All rendering is performed on the :class:`Canvas` instance and the final
+image is saved as a PNG file.  No Pillow drawing primitives are used –
+this satisfies the "no built‑in drawing" requirement.
 """
 
-import tkinter as tk
-from tkinter import Canvas
-from collections import defaultdict
-from PIL import Image, ImageDraw
-import os
-import math
+from math import sin, cos, radians
 
+# Import the shared tools from Task 1
+from bresenham import bresenham_line
+from canvas import Canvas
 
 # ---------------------------------------------------------------------------
-# Geometry helpers
+# Helper functions for edge table construction
 # ---------------------------------------------------------------------------
-
-def make_edge(y_min, y_max, x_at_ymin, slope_inverse):
-    """Return an edge record: [y_max, x_current, slope_inverse]."""
-    return [y_max, float(x_at_ymin), slope_inverse]
-
 
 def build_edge_table(vertices):
+    """Return an Edge Table mapping y_min to a list of edges.
+
+    Each edge record is a dictionary with the following keys:
+    * ``y_max``   – the maximum y of the edge (exclusive)
+    * ``x``       – current x intersection (starts at x_at_ymin)
+    * ``slope``   – dx/dy for the edge (used to step x each scan‑line)
+    * ``direction`` – +1 for an upward edge, -1 for a downward edge
     """
-    Build the Edge Table (ET) from a list of (x, y) vertices.
-    The ET maps each scan-line y to a list of edges starting at that y.
-    Horizontal edges are skipped.
-    """
-    et = defaultdict(list)
+    et = {}
     n = len(vertices)
     for i in range(n):
         x0, y0 = vertices[i]
         x1, y1 = vertices[(i + 1) % n]
-
-        # Skip horizontal edges
+        # Skip horizontal edges – they never contribute to AET
         if y0 == y1:
             continue
-
+        # Normalise so that y0 < y1
         if y0 < y1:
             y_min, y_max = y0, y1
             x_at_ymin = x0
-            dx = x1 - x0
-            dy = y1 - y0
+            direction = 1  # upward
         else:
             y_min, y_max = y1, y0
             x_at_ymin = x1
-            dx = x0 - x1
-            dy = y0 - y1
-
-        slope_inverse = dx / dy  # dx/dy: how much x changes per scan-line
-        et[y_min].append(make_edge(y_min, y_max, x_at_ymin, slope_inverse))
-
-    # Sort each bucket by x_at_ymin for deterministic processing
-    for y in et:
-        et[y].sort(key=lambda e: e[1])
-
+            direction = -1  # downward
+        dx = x1 - x0
+        dy = y1 - y0
+        slope = dx / dy  # dx/dy – how x changes per scan‑line
+        edge = {
+            "y_max": y_max,
+            "x": float(x_at_ymin),
+            "slope": slope,
+            "direction": direction,
+        }
+        et.setdefault(y_min, []).append(edge)
+    # Sort each bucket by current x for deterministic AET ordering
+    for bucket in et.values():
+        bucket.sort(key=lambda e: e["x"])
     return et
 
+# ---------------------------------------------------------------------------
+# Scan‑line fill implementation
+# ---------------------------------------------------------------------------
 
-def scanline_fill(vertices, pattern="solid", fill_rule="even_odd",
-                  pattern_size=8, color="#000000", bg_color="#ffffff"):
-    """
-    Scan-line polygon fill using Edge Table (ET) and Active Edge Table (AET).
+def scanline_fill(canvas, vertices, pattern="solid", fill_rule="even_odd",
+                   pattern_size=8, colour=(0, 0, 0), bg_colour=(255, 255, 255)):
+    """Return a list of pixel coordinates that should be coloured.
 
-    Args:
-        vertices: list of (x, y) tuples defining the polygon.
-        pattern: "solid", "checkerboard", or "diagonal".
-        fill_rule: "even_odd" or "nonzero_winding".
-        pattern_size: tile size for checkerboard/diagonal patterns.
-        color: fill color.
-        bg_color: background color (for pattern contrast).
+    Parameters
+    ----------
+    canvas : :class:`Canvas`
+        Canvas used for coordinate conversion and bounds checking.
+    vertices : list of (x, y)
+        Polygon vertices in mathematical coordinates.
+    pattern : str
+        One of ``"solid"``, ``"checkerboard"`` or ``"diagonal"``.
+    fill_rule : str
+        ``"even_odd"`` or ``"nonzero_winding"``.
+    pattern_size : int
+        Tile size for checkerboard/diagonal patterns.
+    colour : tuple
+        RGB colour to use for the fill.
+    bg_colour : tuple
+        Background colour (used only for pattern contrast).
 
-    Returns:
-        list of (x, y) points to fill (for rendering).
+    Returns
+    -------
+    list of (x, y)
+        The set of pixels that should be coloured.
     """
     if len(vertices) < 3:
         return []
@@ -95,282 +112,208 @@ def scanline_fill(vertices, pattern="solid", fill_rule="even_odd",
         return []
 
     y_min = min(et.keys())
-    y_max = max(e[0] for bucket in et.values() for e in bucket)
+    y_max = max(edge["y_max"] for bucket in et.values() for edge in bucket)
 
-    aet = []  # Active Edge Table: list of edge records
+    aet = []  # Active Edge Table – list of edges
     filled_points = []
 
     for y in range(y_min, y_max + 1):
-        # 1. Add new edges from ET[y] into AET
+        # 1. Add edges that start at this scan‑line
         if y in et:
             aet.extend(et[y])
+        # 2. Remove edges whose maximum y has been passed
+        aet = [e for e in aet if e["y_max"] > y]
+        # 3. Sort AET by current x value
+        aet.sort(key=lambda e: e["x"])
 
-        # 2. Remove edges from AET whose y_max == y
-        aet = [e for e in aet if e[0] > y]
-
-        # 3. Sort AET by x coordinate
-        aet.sort(key=lambda e: e[1])
-
-        # 4. Fill spans between pairs of x-intersections
-        xs = [round(e[1]) for e in aet]
+        # Extract intersection x values and directions
+        xs = [int(round(e["x"])) for e in aet]
+        directions = [e["direction"] for e in aet]
 
         if fill_rule == "nonzero_winding":
-            xs = _apply_winding_rule(aet, xs)
+            # Apply the non‑zero winding rule
+            winding = 0
+            inside = False
+            start_x = None
+            for i, x in enumerate(xs):
+                winding += directions[i]
+                if winding != 0 and not inside:
+                    # Entered interior
+                    inside = True
+                    start_x = x
+                elif winding == 0 and inside:
+                    # Exited interior – fill span [start_x, x-1]
+                    for px in range(start_x, x):
+                        if _apply_pattern(px, y, pattern, pattern_size, bg_colour):
+                            filled_points.append((px, y))
+                    inside = False
+        else:  # even‑odd rule – simply pair intersections
+            for i in range(0, len(xs) - 1, 2):
+                x_start = xs[i]
+                x_end = xs[i + 1]
+                for px in range(x_start, x_end + 1):
+                    if _apply_pattern(px, y, pattern, pattern_size, bg_colour):
+                        filled_points.append((px, y))
 
-        for i in range(0, len(xs) - 1, 2):
-            x_start = xs[i]
-            x_end = xs[i + 1]
-            for x in range(x_start, x_end + 1):
-                if pattern == "solid":
-                    filled_points.append((x, y))
-                elif pattern == "checkerboard":
-                    if ((x // pattern_size) + (y // pattern_size)) % 2 == 0:
-                        filled_points.append((x, y))
-                elif pattern == "diagonal":
-                    if (x + y) % pattern_size < pattern_size // 2:
-                        filled_points.append((x, y))
-
-        # 5. Update x for next scan-line
+        # 4. Move each edge's x intersection to the next scan‑line
         for e in aet:
-            e[1] += e[2]  # x = x + dx/dy
+            e["x"] += e["slope"]
 
     return filled_points
 
+# ---------------------------------------------------------------------------
+# Pattern helper
+# ---------------------------------------------------------------------------
 
-def _apply_winding_rule(aet, xs):
+def _apply_pattern(x, y, pattern, pattern_size, bg_colour):
+    """Return True if the pixel at (x, y) should be coloured for the pattern.
+
+    The background colour is used to create contrast for checkerboard and
+    diagonal patterns when the canvas background is not white.
     """
-    Apply the non-zero winding rule. For each pair of intersections,
-    determine the winding direction and keep the span only if winding != 0.
-    This is a simplified implementation: for convex polygons even_odd and
-    nonzero give the same result. For complex self-intersecting polygons,
-    a full winding-number computation is needed.
-    """
-    # Simple placeholder: return xs unchanged (even_odd behaviour for convex).
-    # A full winding implementation tracks edge direction (up/down) per scan-line.
-    return xs
+    if pattern == "solid":
+        return True
+    if pattern == "checkerboard":
+        return ((x // pattern_size) + (y // pattern_size)) % 2 == 0
+    if pattern == "diagonal":
+        return (x + y) % pattern_size < pattern_size // 2
+    return True
 
+# ---------------------------------------------------------------------------
+# Non‑recursive seed‑fill (stack based)
+# ---------------------------------------------------------------------------
 
-def seed_fill_non_recursive(seed_x, seed_y, boundary_color, fill_color,
-                            canvas_width, canvas_height, get_pixel, set_pixel):
-    """
-    Non-recursive span-based seed fill (flood fill).
+def seed_fill_non_recursive(seed_x, seed_y, boundary_colour, fill_colour,
+                              canvas, get_pixel, set_pixel):
+    """Stack‑based flood fill starting from (seed_x, seed_y).
 
-    Uses an explicit stack instead of recursion to avoid stack overflow.
-    Fills horizontal spans and pushes neighbouring spans onto the stack.
-
-    Args:
-        seed_x, seed_y: starting pixel.
-        boundary_color: RGB tuple color that stops the fill.
-        fill_color: RGB tuple color to fill with.
-        canvas_width, canvas_height: bounds.
-        get_pixel(x, y) -> RGB tuple.
-        set_pixel(x, y, color).
-
-    Returns:
-        list of (x, y) filled points.
+    Parameters
+    ----------
+    seed_x, seed_y : int
+        Starting pixel (mathematical coordinates).
+    boundary_colour : tuple
+        RGB colour that acts as the boundary.
+    fill_colour : tuple
+        RGB colour to fill with.
+    canvas : :class:`Canvas`
+        Canvas used for bounds checking.
+    get_pixel, set_pixel : callables
+        Functions that read/write pixels on the canvas.
     """
     filled = []
     stack = [(seed_x, seed_y)]
 
     while stack:
         x, y = stack.pop()
-
-        if y < 0 or y >= canvas_height or x < 0 or x >= canvas_width:
+        if not (0 <= x < canvas.width and 0 <= y < canvas.height):
             continue
-
-        # Find the left boundary of the span
-        x_left = x
-        while x_left >= 0 and get_pixel(x_left, y) != boundary_color \
-                and get_pixel(x_left, y) != fill_color:
-            x_left -= 1
-        x_left += 1
-
-        # Find the right boundary of the span
-        x_right = x
-        while x_right < canvas_width and get_pixel(x_right, y) != boundary_color \
-                and get_pixel(x_right, y) != fill_color:
-            x_right += 1
-        x_right -= 1
-
-        # Fill the span [x_left, x_right]
-        for xx in range(x_left, x_right + 1):
-            set_pixel(xx, y, fill_color)
-            filled.append((xx, y))
-
-        # Check spans above and below for new seed points
-        for yy in (y - 1, y + 1):
-            if yy < 0 or yy >= canvas_height:
-                continue
-            xx = x_left
-            while xx <= x_right:
-                # Skip already-filled or boundary pixels
-                while xx <= x_right and (get_pixel(xx, yy) == boundary_color
-                                         or get_pixel(xx, yy) == fill_color):
-                    xx += 1
-                if xx > x_right:
-                    break
-                # Found a new span start
-                stack.append((xx, yy))
-                # Skip to end of this new span
-                while xx <= x_right and get_pixel(xx, yy) != boundary_color \
-                        and get_pixel(xx, yy) != fill_color:
-                    xx += 1
-
+        current = get_pixel(x, y)
+        if current is None or current == boundary_colour or current == fill_colour:
+            continue
+        set_pixel(x, y, fill_colour)
+        filled.append((x, y))
+        # Push neighbours
+        for dx, dy in [(1, 0), (-1, 0), (0, 1), (0, -1)]:
+            stack.append((x + dx, y + dy))
     return filled
 
-
 # ---------------------------------------------------------------------------
-# Five-pointed star geometry
-# ---------------------------------------------------------------------------
-
-def five_pointed_star(cx, cy, outer_radius, inner_radius=None, rotation_deg=-90):
-    """
-    Generate the 10 vertices of a five-pointed star centered at (cx, cy).
-
-    Args:
-        cx, cy: center coordinates.
-        outer_radius: distance from center to outer points.
-        inner_radius: distance from center to inner (valley) points.
-                      Defaults to ~0.382 * outer_radius (golden ratio).
-        rotation_deg: starting rotation in degrees (default -90 => point up).
-
-    Returns:
-        list of (x, y) tuples.
-    """
-    if inner_radius is None:
-        inner_radius = outer_radius * 0.382
-
-    vertices = []
-    for i in range(10):
-        angle = math.radians(rotation_deg + i * 36)
-        r = outer_radius if i % 2 == 0 else inner_radius
-        x = cx + r * math.cos(angle)
-        y = cy + r * math.sin(angle)
-        vertices.append((round(x), round(y)))
-    return vertices
-
-
-# ---------------------------------------------------------------------------
-# Rendering / screenshot helpers
+# Polygon outline drawing using Bresenham
 # ---------------------------------------------------------------------------
 
-def draw_polygon_outline(draw, vertices, outline_color="#000000", width=2):
-    """Draw the polygon outline on a PIL ImageDraw object."""
+def draw_polygon_outline(canvas, vertices, colour=(0, 0, 0)):
+    """Draw the polygon outline on the canvas using Bresenham lines."""
     n = len(vertices)
     for i in range(n):
         x0, y0 = vertices[i]
         x1, y1 = vertices[(i + 1) % n]
-        draw.line([x0, y0, x1, y1], fill=outline_color, width=width)
-
-
-def render_fill_to_image(filled_points, width, height,
-                         fill_color="#000000", bg_color="#ffffff",
-                         outline_vertices=None, outline_color="#000000",
-                         output_path="output.png"):
-    """
-    Render filled points (and optional polygon outline) to a PNG image.
-
-    Saves the image to output_path and returns the PIL Image.
-    """
-    img = Image.new("RGB", (width, height), bg_color)
-    draw = ImageDraw.Draw(img)
-
-    for x, y in filled_points:
-        if 0 <= x < width and 0 <= y < height:
-            draw.point((x, y), fill=fill_color)
-
-    if outline_vertices:
-        draw_polygon_outline(draw, outline_vertices, outline_color, width=2)
-
-    img.save(output_path)
-    return img
-
+        bresenham_line(canvas, x0, y0, x1, y1, colour=colour, plot=True)
 
 # ---------------------------------------------------------------------------
 # Main demonstration
 # ---------------------------------------------------------------------------
 
 def main():
-    """
-    Generate a five-pointed star filled with solid, checkerboard, and diagonal
-    patterns using scan-line filling, plus a non-recursive seed fill demo.
-    Output PNG screenshots are saved in the current folder.
-    """
-    output_dir = os.path.dirname(os.path.abspath(__file__))
-    img_w, img_h = 600, 600
-    cx, cy = img_w // 2, img_h // 2
+    # Canvas dimensions
+    width, height = 600, 600
+    canvas = Canvas(width, height, background=(255, 255, 255))
 
-    # Five-pointed star (shared test shape with Jeol)
-    star = five_pointed_star(cx, cy, outer_radius=200)
+    # Five‑pointed star – use the same geometry as the original assignment
+    cx, cy = width // 2, height // 2
+    outer_radius = 200
+    # Inner radius using the golden ratio approximation
+    inner_radius = int(outer_radius * 0.382)
 
-    print("Task 3 — Polygon Filling")
-    print("Student: Tenghi Favour Muma (UBA23E0303)")
-    print("Generating output screenshots...\n")
+    def star_vertices(cx, cy, outer, inner):
+        verts = []
+        for i in range(10):
+            angle = radians(-90 + i * 36)
+            r = outer if i % 2 == 0 else inner
+            x = int(round(cx + r * cos(angle)))
+            y = int(round(cy + r * sin(angle)))
+            verts.append((x, y))
+        return verts
 
-    # --- Solid fill ---
-    solid_pts = scanline_fill(star, pattern="solid", fill_rule="even_odd",
-                              color="#1e90ff", bg_color="#ffffff")
-    render_fill_to_image(solid_pts, img_w, img_h,
-                         fill_color="#1e90ff", bg_color="#ffffff",
-                         outline_vertices=star,
-                         output_path=os.path.join(output_dir, "star_solid.png"))
-    print(f"[OK] star_solid.png  ({len(solid_pts)} pixels)")
+    star = star_vertices(cx, cy, outer_radius, inner_radius)
 
-    # --- Checkerboard fill ---
-    checker_pts = scanline_fill(star, pattern="checkerboard", fill_rule="even_odd",
-                                pattern_size=16, color="#2e8b57",
-                                bg_color="#f0f0f0")
-    render_fill_to_image(checker_pts, img_w, img_h,
-                         fill_color="#2e8b57", bg_color="#f0f0f0",
-                         outline_vertices=star,
-                         output_path=os.path.join(output_dir, "star_checkerboard.png"))
-    print(f"[OK] star_checkerboard.png  ({len(checker_pts)} pixels)")
+    # ------------------------------------------------------------------
+    # 1. Solid fill
+    # ------------------------------------------------------------------
+    solid_pts = scanline_fill(canvas, star, pattern="solid",
+                              fill_rule="even_odd", colour=(30, 144, 255))
+    for x, y in solid_pts:
+        canvas.set_pixel(x, y, (30, 144, 255))
+    draw_polygon_outline(canvas, star, colour=(0, 0, 0))
+    canvas.save_canvas("star_solid.png")
+    print("[OK] star_solid.png")
 
-    # --- Diagonal fill ---
-    diag_pts = scanline_fill(star, pattern="diagonal", fill_rule="even_odd",
-                             pattern_size=16, color="#b22222",
-                             bg_color="#ffffff")
-    render_fill_to_image(diag_pts, img_w, img_h,
-                         fill_color="#b22222", bg_color="#ffffff",
-                         outline_vertices=star,
-                         output_path=os.path.join(output_dir, "star_diagonal.png"))
-    print(f"[OK] star_diagonal.png  ({len(diag_pts)} pixels)")
+    # ------------------------------------------------------------------
+    # 2. Checkerboard fill
+    # ------------------------------------------------------------------
+    canvas.clear_canvas()
+    checker_pts = scanline_fill(canvas, star, pattern="checkerboard",
+                                fill_rule="even_odd", pattern_size=16,
+                                colour=(46, 139, 87), bg_colour=(240, 240, 240))
+    for x, y in checker_pts:
+        canvas.set_pixel(x, y, (46, 139, 87))
+    draw_polygon_outline(canvas, star, colour=(0, 0, 0))
+    canvas.save_canvas("star_checkerboard.png")
+    print("[OK] star_checkerboard.png")
 
-    # --- Non-recursive span-based seed fill demo ---
-    # Fill the star interior starting from its center using a seed fill.
-    # We'll build a simple pixel accessor over a blank image with the star outline
-    # as the boundary.
-    seed_img = Image.new("RGB", (img_w, img_h), (255, 255, 255))
-    seed_draw = ImageDraw.Draw(seed_img)
-    draw_polygon_outline(seed_draw, star, outline_color=(0, 0, 0), width=3)
+    # ------------------------------------------------------------------
+    # 3. Diagonal fill
+    # ------------------------------------------------------------------
+    canvas.clear_canvas()
+    diag_pts = scanline_fill(canvas, star, pattern="diagonal",
+                             fill_rule="even_odd", pattern_size=16,
+                             colour=(178, 34, 34))
+    for x, y in diag_pts:
+        canvas.set_pixel(x, y, (178, 34, 34))
+    draw_polygon_outline(canvas, star, colour=(0, 0, 0))
+    canvas.save_canvas("star_diagonal.png")
+    print("[OK] star_diagonal.png")
 
+    # ------------------------------------------------------------------
+    # 4. Non‑recursive seed‑fill demo (non‑zero winding rule)
+    # ------------------------------------------------------------------
+    canvas.clear_canvas()
+    # Draw the star outline first – it will act as the boundary
+    draw_polygon_outline(canvas, star, colour=(0, 0, 0))
+    # Define helper functions that use the shared Canvas
     def get_pixel(x, y):
-        if 0 <= x < img_w and 0 <= y < img_h:
-            return seed_img.getpixel((x, y))
-        return (0, 0, 0)  # treat out-of-bounds as boundary
-
+        return canvas.get_pixel(x, y)
     def set_pixel(x, y, color):
-        if 0 <= x < img_w and 0 <= y < img_h:
-            seed_img.putpixel((x, y), color)
-
+        canvas.set_pixel(x, y, color)
     boundary_rgb = (0, 0, 0)
-    fill_rgb = (153, 50, 204)  # #9932cc
-
+    fill_rgb = (153, 50, 204)  # purple
     seed_pts = seed_fill_non_recursive(cx, cy, boundary_rgb, fill_rgb,
-                                       img_w, img_h, get_pixel, set_pixel)
+                                       canvas, get_pixel, set_pixel)
+    canvas.save_canvas("star_seed_fill.png")
+    print("[OK] star_seed_fill.png")
 
-    # Re-draw outline on top so it stays crisp
-    draw_polygon_outline(ImageDraw.Draw(seed_img), star,
-                         outline_color=(0, 0, 0), width=3)
-    seed_img.save(os.path.join(output_dir, "star_seed_fill.png"))
-    print(f"[OK] star_seed_fill.png  ({len(seed_pts)} pixels)")
-
-    print("\nAll output screenshots saved in:", output_dir)
-    print("Files:")
-    for f in ["star_solid.png", "star_checkerboard.png",
-              "star_diagonal.png", "star_seed_fill.png"]:
-        print("  -", f)
+    print("\nAll output PNGs saved in the current directory.")
 
 
 if __name__ == "__main__":
     main()
+"""

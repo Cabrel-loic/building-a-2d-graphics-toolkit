@@ -5,6 +5,10 @@
 **Matricule:** UBA23E0303  
 **Group:** Group 8  
 
+*This implementation uses the shared :class:`Canvas` from Task 1 and works with
+mathematical coordinates where the *y* axis increases upwards, as required by
+the assignment.*  
+
 ## Contents
 
 | File | Description |
