@@ -1,3 +1,4 @@
+.mypy_cache
 Task1/__pycache__
 Task2/__pycache__
 Task2/tests/__pycache__
@@ -6,3 +7,6 @@ Task4/tests/__pycache__
 Task1/outputs/
 Task2/outputs/
 Task4/outputs/
+Task3/outputs/
+Task3/__pycache__
+Task3/tests/__pycache__
