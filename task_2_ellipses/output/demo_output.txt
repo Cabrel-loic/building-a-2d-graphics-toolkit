@@ -1,0 +1,20 @@
+Lecturer ellipse test case: centre (0, 0), r = 8, r_y = 6
+Region 1
+p1 = -332
+  (0, 6), p1 = -332
+  (1, 6), p1 = -224
+  (2, 6), p1 = -44
+  (3, 6), p1 = 208
+  (4, 5), p1 = -108
+  (5, 5), p1 = 288
+  (6, 4), p1 = 244
+  (7, 3), p1 = 400
+Region 2
+p2 = -23
+  (8, 2), p2 = 361
+  (8, 1), p2 = 297
+  (8, 0), p2 = 361
+Saved images:
+  C:\Projects\ComputerGraphics\stevie\building-a-2d-graphics-toolkit\task_2_ellipses\output\test_case_ellipse_8x6.png
+  C:\Projects\ComputerGraphics\stevie\building-a-2d-graphics-toolkit\task_2_ellipses\output\ellipse_demo.png
+  C:\Projects\ComputerGraphics\stevie\building-a-2d-graphics-toolkit\task_2_ellipses\output\circle_demo.png

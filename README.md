@@ -14,6 +14,30 @@ Department of Computer Engineering
 
 ---
 
+## Repository Structure
+
+Each task has its own folder. Common code lives in `shared/`.
+
+```text
+shared/
+    shared_canvas.py     Shared Canvas used by every task
+task_1_lines/
+    bresenham.py         Bresenham line algorithm
+task_2_ellipses/
+    midpoint_ellipse.py  Midpoint ellipse and circle algorithm
+    output/              Generated images and test logs
+```
+
+Add each new task as its own folder, for example `task_3_filling/`,
+`task_4_transformations/`, `task_5_clipping/`, and `task_6_plotting/`.
+All tasks import the shared canvas with:
+
+```python
+from shared import Canvas
+```
+
+---
+
 ## 1. Project Overview
 
 This project involves the development of a small two-dimensional (2D) graphics toolkit from first principles. The objective is to implement fundamental computer graphics algorithms by manually controlling individual pixels rather than relying on built-in drawing operations provided by graphics libraries.

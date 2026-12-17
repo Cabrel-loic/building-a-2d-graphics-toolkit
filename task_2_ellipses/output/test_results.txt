@@ -1,0 +1,13 @@
+test_circle_has_correct_shape_and_extent (__main__.TestMidpointCircle.test_circle_has_correct_shape_and_extent) ... ok
+test_circle_is_ellipse_with_equal_radii (__main__.TestMidpointCircle.test_circle_is_ellipse_with_equal_radii) ... ok
+test_flat_ellipse_closes_on_x_axis (__main__.TestMidpointCircle.test_flat_ellipse_closes_on_x_axis) ... ok
+test_invalid_input (__main__.TestMidpointCircle.test_invalid_input) ... ok
+test_centre_and_extent (__main__.TestMidpointEllipse.test_centre_and_extent) ... ok
+test_four_way_symmetry (__main__.TestMidpointEllipse.test_four_way_symmetry) ... ok
+test_lecturer_test_case_decision_parameters (__main__.TestMidpointEllipse.test_lecturer_test_case_decision_parameters) ... ok
+test_lecturer_test_case_exact_points (__main__.TestMidpointEllipse.test_lecturer_test_case_exact_points) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.019s
+
+OK
