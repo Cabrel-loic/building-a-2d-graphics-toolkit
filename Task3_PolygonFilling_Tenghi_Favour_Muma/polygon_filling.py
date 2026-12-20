@@ -265,6 +265,7 @@ def main():
         canvas.set_pixel(x, y, (30, 144, 255))
     draw_polygon_outline(canvas, star, colour=(0, 0, 0))
     canvas.save_canvas("star_solid.png")
+    canvas.display_canvas()
     print("[OK] star_solid.png")
 
     # ------------------------------------------------------------------
@@ -278,6 +279,7 @@ def main():
         canvas.set_pixel(x, y, (46, 139, 87))
     draw_polygon_outline(canvas, star, colour=(0, 0, 0))
     canvas.save_canvas("star_checkerboard.png")
+    canvas.display_canvas()
     print("[OK] star_checkerboard.png")
 
     # ------------------------------------------------------------------
@@ -291,6 +293,7 @@ def main():
         canvas.set_pixel(x, y, (178, 34, 34))
     draw_polygon_outline(canvas, star, colour=(0, 0, 0))
     canvas.save_canvas("star_diagonal.png")
+    canvas.display_canvas()
     print("[OK] star_diagonal.png")
 
     # ------------------------------------------------------------------
@@ -309,6 +312,7 @@ def main():
     seed_pts = seed_fill_non_recursive(cx, cy, boundary_rgb, fill_rgb,
                                        canvas, get_pixel, set_pixel)
     canvas.save_canvas("star_seed_fill.png")
+    canvas.display_canvas()
     print("[OK] star_seed_fill.png")
 
     print("\nAll output PNGs saved in the current directory.")
@@ -316,4 +320,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-"""
